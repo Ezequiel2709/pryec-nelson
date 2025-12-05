@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Precio Justo Bolivia</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #10b981 0%, #fbbf24 100%);
+            min-height: 100vh;
+        }
+        .container { max-width: 1200px; margin: 0 auto; padding: 20px; }
+        header {
+            background: linear-gradient(135deg, #059669, #f59e0b);
+            color: white;
+            padding: 40px 20px;
+            text-align: center;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+            border-radius: 20px;
+            margin-bottom: 30px;
+        }
+        header h1 { font-size: 3em; margin-bottom: 10px; }
+        .card {
+            background: white;
+            border-radius: 20px;
+            padding: 40px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.2);
+            margin-bottom: 30px;
+        }
+        .form-group { margin-bottom: 25px; }
+        label {
+            display: block;
+            font-weight: bold;
+            color: #374151;
+            margin-bottom: 8px;
+            font-size: 1.1em;
+        }
+        input, select {
+            width: 100%;
+            padding: 15px;
+            border: 2px solid #e5e7eb;
+            border-radius: 12px;
+            font-size: 1em;
+        }
+        input:focus, select:focus {
+            outline: none;
+            border-color: #10b981;
+        }
+        .btn {
+            background: linear-gradient(135deg, #10b981, #059669);
+            color: white;
+            padding: 18px 40px;
+            border: none;
+            border-radius: 12px;
+            font-size: 1.2em;
+            font-weight: bold;
+            cursor: pointer;
+            width: 100%;
+        }
+        .btn:hover { transform: translateY(-3px); }
+        .resultado {
+            margin-top: 30px;
+            padding: 30px;
+            border-radius: 20px;
+        }
+        .sobreprecio {
+            background: linear-gradient(135deg, #fee2e2, #fecaca);
+            border: 4px solid #ef4444;
+        }
+        .precio-justo {
+            background: linear-gradient(135deg, #d1fae5, #a7f3d0);
+            border: 4px solid #10b981;
+        }
+        @media (max-width: 768px) { header h1 { font-size: 2em; } }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🛒 Precio Justo Bolivia</h1>
+            <p style="font-size: 1.3em;">Reporta y verifica precios de la canasta familiar</p>
+        </header>
+
+        <div class="card">
+            <h2 style="color: #059669; margin-bottom: 30px; font-size: 2em;">💰 Reportar Precio</h2>
+            <form id="formReporte">
+                <div class="form-group">
+                    <label>Selecciona el Producto</label>
+                    <select id="producto" required>
+                        <option value="">-- Selecciona un producto --</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Precio que Pagaste (Bs.)</label>
+                    <input type="number" id="precio" step="0.01" placeholder="Ejemplo: 7.50" required>
+                </div>
+                <div class="form-group">
+                    <label>Ubicación (Opcional)</label>
+                    <input type="text" id="ubicacion" placeholder="Ej: Mercado Mutualista">
+                </div>
+                <button type="submit" class="btn">Verificar Precio</button>
+            </form>
+            <div id="resultado"></div>
+        </div>
+
+        <div class="card">
+            <h2 style="color: #059669;">📊 Historial de Reportes</h2>
+            <div id="historial"></div>
+        </div>
+    </div>
+
+    <script>
+        let todosProductos = [];
+
+        async function cargarProductos() {
+            const response = await fetch('/api/productos');
+            todosProductos = await response.json();
+            
+            const select = document.getElementById('producto');
+            select.innerHTML = '<option value="">-- Selecciona un producto --</option>';
+            
+            todosProductos.forEach(prod => {
+                const option = document.createElement('option');
+                option.value = prod.nombre;
+                option.textContent = `${prod.nombre} - Bs. ${prod.precio.toFixed(2)} / ${prod.unidad}`;
+                select.appendChild(option);
+            });
+        }
+
+        document.getElementById('formReporte').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const productoSeleccionado = document.getElementById('producto').value;
+            
+            if (!productoSeleccionado) {
+                alert('Por favor selecciona un producto de la lista');
+                return;
+            }
+            
+            const data = {
+                producto: productoSeleccionado,
+                precio_reportado: document.getElementById('precio').value,
+                ubicacion: document.getElementById('ubicacion').value || 'No especificada'
+            };
+
+            const response = await fetch('/api/verificar', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(data)
+            });
+
+            const result = await response.json();
+            if (response.ok) {
+                mostrarResultado(result);
+                cargarHistorial();
+            } else {
+                alert('Error: ' + result.error);
+            }
+        });
+
+        function mostrarResultado(result) {
+            const resultado = document.getElementById('resultado');
+            const clase = result.hay_sobreprecio ? 'sobreprecio' : 'precio-justo';
+            const titulo = result.hay_sobreprecio ? '⚠️ SOBREPRECIO DETECTADO' : '✅ PRECIO JUSTO';
+            const color = result.hay_sobreprecio ? '#dc2626' : '#059669';
+            
+            resultado.innerHTML = `
+                <div class="resultado ${clase}">
+                    <h3 style="text-align: center; font-size: 2em; color: ${color};">${titulo}</h3>
+                    <div style="margin-top: 20px; background: white; padding: 25px; border-radius: 15px;">
+                        <p style="font-size: 1.2em; margin: 10px 0;"><strong>Producto:</strong> ${result.producto}</p>
+                        <p style="font-size: 1.2em; margin: 10px 0; color: #059669;"><strong>Precio Oficial:</strong> Bs. ${result.precio_oficial.toFixed(2)} / ${result.unidad}</p>
+                        <p style="font-size: 1.2em; margin: 10px 0; color: #2563eb;"><strong>Precio Reportado:</strong> Bs. ${result.precio_reportado.toFixed(2)} / ${result.unidad}</p>
+                        <p style="font-size: 1.4em; margin: 15px 0; color: ${color};"><strong>Diferencia:</strong> ${result.diferencia > 0 ? '+' : ''}${result.diferencia.toFixed(2)} Bs. (${result.porcentaje > 0 ? '+' : ''}${result.porcentaje}%)</p>
+                    </div>
+                    ${result.hay_sobreprecio ? `
+                        <div style="background: #dc2626; color: white; padding: 20px; border-radius: 12px; margin-top: 20px; text-align: center; font-weight: bold; font-size: 1.2em;">
+                            ⚠️ Este producto está ${Math.abs(result.porcentaje)}% más caro que el precio oficial
+                        </div>
+                    ` : `
+                        <div style="background: #059669; color: white; padding: 20px; border-radius: 12px; margin-top: 20px; text-align: center; font-weight: bold; font-size: 1.2em;">
+                            ✅ Este precio está dentro del rango oficial
+                        </div>
+                    `}
+                </div>
+            `;
+        }
+
+        async function cargarHistorial() {
+            const response = await fetch('/api/historial?limite=10');
+            const reportes = await response.json();
+            const historial = document.getElementById('historial');
+            
+            if (reportes.length === 0) {
+                historial.innerHTML = '<p style="text-align: center; color: #6b7280; padding: 20px;">No hay reportes aún. ¡Sé el primero en reportar!</p>';
+                return;
+            }
+            
+            historial.innerHTML = reportes.map(r => {
+                const badge = r.hay_sobreprecio ? 
+                    `<span style="background: #ef4444; color: white; padding: 5px 15px; border-radius: 20px; font-size: 0.9em;">Sobreprecio</span>` :
+                    `<span style="background: #10b981; color: white; padding: 5px 15px; border-radius: 20px; font-size: 0.9em;">Precio Justo</span>`;
+                
+                return `
+                    <div style="background: #f9fafb; padding: 20px; margin: 10px 0; border-radius: 12px; border-left: 5px solid ${r.hay_sobreprecio ? '#ef4444' : '#10b981'};">
+                        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;">
+                            <div>
+                                <h4 style="margin-bottom: 5px; font-size: 1.1em;">${r.producto}</h4>
+                                <p style="color: #6b7280; font-size: 0.9em;">📍 ${r.ubicacion}</p>
+                                <p style="color: #6b7280; font-size: 0.85em;">🕒 ${new Date(r.fecha).toLocaleString('es-BO')}</p>
+                            </div>
+                            <div style="text-align: right;">
+                                ${badge}
+                                <p style="font-weight: bold; font-size: 1.3em; margin-top: 5px; color: ${r.hay_sobreprecio ? '#ef4444' : '#10b981'};">
+                                    ${r.porcentaje > 0 ? '+' : ''}${r.porcentaje}%
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        cargarProductos();
+        cargarHistorial();
+    </script>
+</body>
+</html>
